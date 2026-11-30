@@ -44,9 +44,9 @@ class session
 
     public static $cookiePath     = '/';
     public static $cookieDomain   = '';
-    public static $cookieSameSite = 'Lax';
+    public static $cookieSameSite = 'Lax'; // для cross-site = "None"  !! выставить cookieSecure = true !!!
     /** null — определять автоматически по HTTPS */
-    public static $cookieSecure = null;
+    public static $cookieSecure = null; // true - если $cookieSameSite = "None 
 
     protected static $token     = false;
     protected static $tokenData = [];
@@ -275,7 +275,13 @@ class session
 
     private static function rotateCsrfCookie(): void
     {
-        self::setCookie(self::$csrfCookie, bin2hex(random_bytes(32)), 0, false);
+        // self::setCookie(self::$csrfCookie, bin2hex(random_bytes(32)), 0, false);
+        self::setCookie(
+            self::$csrfCookie,
+            bin2hex(random_bytes(32)),
+            time() + (int) self::$expire * 86400, // было 0 → session-cookie
+            false
+        );
     }
 
     private static function clearCookies(): void
