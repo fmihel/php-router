@@ -87,7 +87,7 @@ class response
         }
     }
 
-    public static function data(array $data, $code = self::HTTP_OK_200)
+    public static function data($data, $code = self::HTTP_OK_200)
     {
         header("Content-Type: application/json; charset=UTF-8");
         self::cors();
@@ -96,7 +96,7 @@ class response
             http_response_code($code);
         }
 
-        echo json_encode($data);
+        echo json_encode(['data' => $data]);
         exit();
     }
 
@@ -110,7 +110,7 @@ class response
         ], $code);
     }
 
-    public static function success($payload = [])
+    public static function success($payload = '')
     {
         self::data([
             'success' => true,

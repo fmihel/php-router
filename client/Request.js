@@ -49,13 +49,17 @@ class Request {
 
             if (status == 200) {
                 const json = await res.json();
+                if (!('data' in json)) {
+                    throw `no data in reqponse`;
+                }
+
                 const out = await this._callInterceptors('after', {
+                    ...params,
                     status,
                     curl,
                     url,
                     attrs,
-                    json,
-                    ...params,
+                    data: json['data'],
                 });
                 return out;
             } else {
@@ -110,18 +114,18 @@ class Request {
 
             if (status == 200) {
                 const json = await res.json();
-
-                let out = {
+                if (!('data' in json)) {
+                    throw `no data in reqponse`;
+                }
+                let out = await this._callInterceptors('after', {
+                    ...params,
                     status,
                     url,
                     to,
                     attrs,
                     sendingData: data,
-                    data: json,
-                    ...params,
-                };
-
-                out = await this._callInterceptors('after', out);
+                    data: json['data'],
+                });
                 return out;
             } else {
                 throw `status = ${status}`;
