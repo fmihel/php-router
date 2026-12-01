@@ -1,4 +1,4 @@
-# php-router v5
+# php-router v5.2.x
 
 Простой клиент-серверный роутер для PHP + JavaScript.
 
@@ -17,9 +17,11 @@ composer require fmihel/php-router
 ```
 
 ### Клиентская часть (JS)
+
 ```
 Клиентские модули лежат в каталоге `client/` и подключаются напрямую как ES-модули.
 ```
+
 ---
 
 ## 2. Примеры использования
@@ -49,6 +51,7 @@ try {
     response::error();
 }
 ```
+
 ```php
 <?php
 // test.php - Модуль-обработчик читает данные и отвечает:
@@ -62,19 +65,17 @@ response::ok();               // { "success": true, "payload": "" }
 
 **Клиентская часть**
 
-```html
-<script type="module">
-    import { Request } from './client/Request.js';
+```js
+import { Request } from './client/Request.js';
 
-    const request = new Request();
+const request = new Request();
 
-    request
-        .send({
-            to: 'test',             // маршрут -> test.php
-            data: { text: 'test' }, // полезная нагрузка
-        })
-        .then((o) => console.log(o.data));
-</script>
+request
+    .send({
+        to: 'test', // маршрут -> test.php
+        data: { text: 'test' }, // полезная нагрузка
+    })
+    .then((o) => console.log(o.data));
 ```
 
 ### 2.2 Роутинг с авторизацией
@@ -96,15 +97,26 @@ response::ok();               // { "success": true, "payload": "" }
 <?php
 // config.php
 define('config', [
-    'jwt' => [
-        'key'    => 'very-long-random-secret', // ОБЯЗАТЕЛЬНО заменить
-        'server' => 'local',                   // issuer
-        'expire' => 366,                       // время жизни в днях
-    ],
-    'tokenMode'       => 'cookie',             // 'header' | 'cookie'
-    'cors'            => ['http://localhost'],  // белый список origin
-    'corsCredentials' => true,                 // для cookie-режима
-]);
+    'router'=>[
+        'jwt' => [
+            // Сгенерировать значение, можно
+            // использовать вариант из examples/06_generateKey
+            'key'    => 'very-long-random-secret',
+            // issuer - уникальное имя сервера
+            'server' => 'local',
+            // время жизни в днях
+            'expire' => 366,
+        ],
+        // 'header' | 'cookie'
+        'tokenMode'       => 'cookie',
+        'cors'            => [
+            // указать адреса, котороые смогут принимать данные
+            'origin'        =>['http://localhost'],
+            // true - для cookie-режима
+            'credentials'   => true,
+        ]
+    ]
+);
 ```
 
 ```php
@@ -114,8 +126,12 @@ use fmihel\router\exceptions\AccessDenied;
 
 require_once __DIR__ . '/config.php';
 
+// Пример структуры данных пользователей
 define('USERS', [
-    ['id' => 1, 'login' => '1', 'password' => '1', 'name' => 'mike', 'right' => 'admin'],
+    [
+        'id' => 1, 'login' => '1', 'password' => '1',
+        'name' => 'mike', 'right' => 'admin'
+    ],
 ]);
 
 class session extends fmihel\router\session
@@ -142,7 +158,7 @@ class session extends fmihel\router\session
         throw new \Exception('not define ' . $name);
     }
 
-    // данные, отправляемые клиенту вместе с токеном
+    // данные, отправляемые клиенту вместе с токеном ( НЕ внутри токена)
     public static function clientTokenInfo(): array
     {
         return [
@@ -153,15 +169,18 @@ class session extends fmihel\router\session
     }
 }
 
-session::$key       = config['jwt']['key'];
-session::$server    = config['jwt']['server'];
-session::$expire    = config['jwt']['expire'];
-session::$tokenMode = config['tokenMode'] ?? 'header';
+session::$key       = config['router']['jwt']['key'];
+session::$server    = config['router']['jwt']['server'];
+session::$expire    = config['router']['jwt']['expire'];
+session::$tokenMode = config['router']['tokenMode'] ?? 'header';
 ```
 
 ```php
 <?php
-// router.php - Точка входа защищает весь роутинг: перед подключением модуля вызывает session::authorizeFromRequest()
+/** router.php
+ * Точка входа защищает весь роутинг: перед подключением модуля
+ * вызывает session::authorizeFromRequest()
+*/
 use fmihel\router\response;
 use fmihel\router\router;
 use fmihel\router\exceptions\AccessDenied;
@@ -170,13 +189,14 @@ use fmihel\router\exceptions\ModuleIsNotDefined;
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/my-session.php';
 
-response::$corsOrigins     = config['cors'] ?? '*';
-response::$corsCredentials = config['corsCredentials'] ?? false;
+response::$corsOrigins     = config['router']['cors']['origin'] ?? '*';
+response::$corsCredentials = config['router']['cors']['credentials'] ?? false;
+
+// обработка OPTIONS и возврат заоловков
 response::preflight();
 
 try {
     if (router::enable()) {
-
         session::authorizeFromRequest(); // 401, если нет валидного токена
 
         $module = router::module([__DIR__]);
@@ -185,6 +205,7 @@ try {
         }
         require_once $module;
     }
+
 } catch (AccessDenied $e) {
     response::error(response::HTTP_UNAUTHORIZED_401);
 } catch (ModuleIsNotDefined $e) {
@@ -193,9 +214,14 @@ try {
     response::error(response::HTTP_INTERNAL_SERVER_ERROR_500);
 }
 ```
+
 ```php
 <?php
-// login.php - Отдельный скрипт обслуживает вход, авто-вход по токену и серверный logout
+/** login.php
+ * Отдельный скрипт обслуживает обработку авторизации
+ * по логину/паролю или токену,
+ * авто-вход по токену и серверный logout
+ */
 use fmihel\router\input;
 use fmihel\router\response;
 use fmihel\router\exceptions\AccessDenied;
@@ -206,7 +232,8 @@ require_once __DIR__ . '/my-session.php';
 response::preflight();
 
 try {
-    if (input::data('action', false) === 'logout') { // серверный logout (удаляет cookie)
+     // серверный logout (удаляет cookie)
+    if (input::data('action', false) === 'logout') {
         session::logout();
         response::success();
     }
@@ -216,14 +243,18 @@ try {
     $token = input::data('token', false);
 
     if ($login && $pass) {
-        session::authorizeByLogin($login, $pass);   // вход по логин/паролю
+        // вход по логин/паролю
+        session::authorizeByLogin($login, $pass);
     } elseif ($token) {
-        session::authorizeByToken($token);          // вход по токену (localStorage)
+        // вход по токену (localStorage)
+        session::authorizeByToken($token);
     } else {
-        session::authorizeFromRequest();            // cookie-режим
+        // cookie-режим
+        session::authorizeFromRequest();
     }
 
     response::success(session::clientTokenInfo());
+
 } catch (AccessDenied $e) {
     response::error(response::HTTP_UNAUTHORIZED_401);
 }
@@ -231,37 +262,36 @@ try {
 
 **Клиентская часть**
 
-[`Session`](client/Session.js) сам добавляет заголовок `Authorization: Bearer ...`
+[`Session`](client/Session.js) добавляет заголовок `Authorization: Bearer ...`
 (в local-режиме) или CSRF-заголовок (в cookie-режиме) через перехватчик в [`Request`](client/Request.js).
 
-```html
-<script type="module">
-    import { Request } from './client/Request.js';
-    import { Session } from './client/Session.js';
+```js
 
-    const request = new Request();
-    const session = new Session(request, {
-        mode: 'cookie',    // 'local' | 'cookie' — должно совпадать с config.php
-        storage: 'local',  // 'local' | 'session' (только для mode: 'local')
-    });
+import { Request } from './client/Request.js';
+import { Session } from './client/Session.js';
 
-    // Вход по логину/паролю
-    await session.authorizeByLogin('1', '1');
+const request = new Request();
+const session = new Session(request, {
+    mode: 'cookie', // 'local' | 'cookie' — должно совпадать с config.php
+    storage: 'local', // 'local' | 'session' (только для mode: 'local')
+});
 
-    // Авто-вход по сохранённому токену (при загрузке страницы)
-    session.authorizeByToken().catch(() => {});
+// Вход по логину/паролю
+await session.authorizeByLogin('1', '1');
 
-    // Защищённый запрос: токен/CSRF подставляется автоматически
-    const o = await request.send({ to: 'ajax/handler', data: { text: 'hi' } });
+// Авто-вход по сохранённому токену (при загрузке страницы)
+session.authorizeByToken().catch(() => {});
 
-    // Выход
-    session.logout();
+// Защищённый запрос: токен/CSRF подставляется автоматически
+const o = await request.send({ to: 'ajax/handler', data: { text: 'hi' } });
 
-    session.on('authorize', () => console.log('authorized'));
-    session.on('logout', () => console.log('logged out'));
-</script>
+// Выход
+session.logout();
+
+session.on('authorize', () => console.log('authorized'));
+session.on('logout', () => console.log('logged out'));
+
 ```
-
 Особенности:
 
 - При ответе `401` сессия автоматически сбрасывается (см. перехватчик в конструкторе [`Session`](client/Session.js:60)).
@@ -396,7 +426,7 @@ try {
 
     const request = new Request();
     const session = new Session(request, { mode: 'cookie' });
-    const crypto  = new Crypto(request, session); // включает прозрачное шифрование
+    const crypto = new Crypto(request, session); // включает прозрачное шифрование
 
     // Авторизация выдаёт публичный ключ сервера (session.data.pub)
     await session.authorizeByLogin('1', '1');
@@ -414,18 +444,19 @@ try {
 (каждый следующий подписывается на перехватчики предыдущего).
 
 ---
+
 ## 4. Краткое описание исходников
 
-| Слой    | Файлы                                              | Назначение                                                        |
-| ------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| Сервер  | [`server/router.php`](server/router.php)           | Собирает путь к модулю по маршруту, защищает от path traversal     |
-|   | [`server/input.php`](server/input.php)             | Читает `route` и `data` из тела запроса, поддержка распаковки      |
-|   | [`server/response.php`](server/response.php)       | JSON-ответы (`success`/`error`/`data`), CORS, preflight, HTML      |
-|   | [`server/session.php`](server/session.php)         | JWT-авторизация: Bearer-токен или httpOnly-cookie + CSRF           |
-|   | [`server/crypto.php`](server/crypto.php)           | Ключевая пара и расшифровка (libsodium sealed box)                 |
-| Клиент  | [`client/Request.js`](client/Request.js)           | `fetch`-обёртка `GET`/`POST` с перехватчиками                     |
-|   | [`client/Session.js`](client/Session.js)           | Авторизация, хранение токена, logout, события                     |
-|   | [`client/Crypto.js`](client/Crypto.js)             | Шифрование исходящих данных публичным ключом сервера              |
+| Слой   | Файлы                                        | Назначение                                                     |
+| ------ | -------------------------------------------- | -------------------------------------------------------------- |
+| Сервер | [`server/router.php`](server/router.php)     | Собирает путь к модулю по маршруту, защищает от path traversal |
+|        | [`server/input.php`](server/input.php)       | Читает `route` и `data` из тела запроса, поддержка распаковки  |
+|        | [`server/response.php`](server/response.php) | JSON-ответы (`success`/`error`/`data`), CORS, preflight, HTML  |
+|        | [`server/session.php`](server/session.php)   | JWT-авторизация: Bearer-токен или httpOnly-cookie + CSRF       |
+|        | [`server/crypto.php`](server/crypto.php)     | Ключевая пара и расшифровка (libsodium sealed box)             |
+| Клиент | [`client/Request.js`](client/Request.js)     | `fetch`-обёртка `GET`/`POST` с перехватчиками                  |
+|        | [`client/Session.js`](client/Session.js)     | Авторизация, хранение токена, logout, события                  |
+|        | [`client/Crypto.js`](client/Crypto.js)       | Шифрование исходящих данных публичным ключом сервера           |
 
 Формат обмена (POST):
 
@@ -437,8 +468,6 @@ try {
 `{ "success": true, "payload": ... }` либо `{ "success": false, "message": ... }`.
 
 ---
-
-
 
 ## Лицензия
 
