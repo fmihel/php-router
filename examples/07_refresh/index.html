@@ -1,0 +1,170 @@
+<html>
+<style>
+    body {
+        background-color: #212728;
+        color: limegreen;
+        padding: 2rem;
+    }
+
+    a {
+        color: limegreen;
+    }
+
+    input,
+    textarea {
+        display: block;
+        margin-bottom: 0.5rem;
+        min-width: 15rem;
+    }
+
+    textarea {
+        min-height: 220px;
+    }
+
+    hr {
+        color: rgba(177, 133, 133, 0);
+        border-color: rgb(95, 95, 95);
+        background-color: rgba(0, 0, 0, 0);
+    }
+
+    pre {
+        color: white;
+        margin: 0;
+        margin-bottom: 1rem;
+        padding: 0;
+        border: 1px solid rgb(95, 95, 95);
+        background-color: #151717;
+    }
+</style>
+
+<body>
+    <h2><a id="link-root" href="..">examples</a> / 07_refresh</h2>
+
+    <input id="btn_authorize" type="button" value="authorize" />
+    <input id="btn_logout" type="button" value="logout" />
+    <input id="send" type="button" value="send data" />
+    <input id="token_info" type="button" value="token info (expiresIn)" />
+    <textarea id="status" value="..."></textarea>
+
+    <div>
+        <hr />
+        Скользящее продление токена (sliding expiration).<br />
+        Включено в <code>config.php</code>:
+        <pre><code>
+    'refresh'          => true,
+    'refreshThreshold' => 0.9999, // ДЕМО: продление через ~9 секунд
+    'refreshMaxAge'    => 94608000, // ≈3 года, null — вечная сессия
+        </code></pre>
+        Как проверить:<br />
+        1. Нажмите <b>authorize</b> — увидите <code>expiresIn ≈ 86400</code> (1 день).<br />
+        2. Подождите ~10 секунд.<br />
+        3. Нажмите <b>send data</b> или <b>token info</b> — при остатке ниже порога
+        сервер перевыпустит токен, и <code>expiresIn</code> снова станет ≈ 86400.<br />
+        <br />
+        В режиме <b>'header'</b> обновлённый токен приходит в заголовке
+        <code>X-Refresh-Token</code> и автоматически сохраняется клиентом.<br />
+        В режиме <b>'cookie'</b> продление полностью прозрачно (сервер сам
+        переустанавливает httpOnly-cookie).
+    </div>
+
+    <script type="module">
+        import { Request } from './../../client/Request.js';
+        import { Session } from './../../client/Session.js';
+
+        const request = new Request({
+            router: './examples/07_refresh/router.php',
+        });
+
+        // Должно совпадать с session::$tokenMode в config.php.
+        const session = new Session(request, {
+            loginScript: './examples/07_refresh/login.php',
+            mode: 'local', // поменяйте на 'cookie' вместе с config.php
+            storage: 'local', // 'local' | 'session'
+        });
+
+        const $btn_authorize = document.getElementById('btn_authorize');
+        const $btn_logout = document.getElementById('btn_logout');
+        const $send = document.getElementById('send');
+        const $token_info = document.getElementById('token_info');
+        const $status = document.getElementById('status');
+        const $linkRoot = document.getElementById('link-root');
+        $linkRoot.href = window.location.origin + '/examples.html';
+
+        function msg(str) {
+            $status.value += ($status.value ? '\n' : '') + `${str}`;
+            $status.scrollTop = $status.scrollHeight;
+        }
+
+        // Подписка на обновление токена (sliding refresh)
+        session.on('authorize', () => msg('event: authorize'));
+
+        function authorize() {
+            session
+                .authorizeByLogin('1', '1')
+                .then((o) => {
+                    msg(`authorize: ok. expiresIn=${o.expiresIn}`);
+                    console.log(o);
+                })
+                .catch((e) => {
+                    msg('authorize: error!');
+                    console.log(e);
+                });
+        }
+
+        function logout() {
+            msg('logout');
+            session.logout();
+        }
+
+        function send() {
+            request
+                .send({
+                    to: 'ajax/handler',
+                    data: { text: 'test-refresh' },
+                })
+                .then((o) => {
+                    const info = o.data ?? {};
+                    msg(`send: state=${info.state}. expiresIn=${info.expiresIn} refreshed=${info.refreshed}`);
+                    console.log(o);
+                })
+                .catch((e) => {
+                    msg('send: error!');
+                    console.log(e);
+                });
+        }
+
+        // Запрашиваем свежую диагностику токена (login.php принимает токен и
+        // возвращает актуальные exp/expiresIn/refreshed после авторизации).
+        function tokenInfo() {
+            session
+                .authorizeByToken()
+                .then((o) => {
+                    msg(`token info: expiresIn=${o.expiresIn} refreshed=${o.refreshed}`);
+                    console.log(o);
+                })
+                .catch((e) => {
+                    msg('token info: error! (нет авторизации)');
+                    console.log(e);
+                });
+        }
+
+        // Попытка автоматической авторизации по сохранённому токену
+        session
+            .authorizeByToken()
+            .then((o) => {
+                msg(`auto authorize: ok. expiresIn=${o.expiresIn}`);
+                console.log(o);
+            })
+            .catch((e) => {
+                msg('auto authorize: нет сохранённого токена');
+                console.log(e);
+            });
+
+        $btn_authorize.addEventListener('click', authorize);
+        $btn_logout.addEventListener('click', logout);
+        $send.addEventListener('click', send);
+        $token_info.addEventListener('click', tokenInfo);
+    </script>
+</body>
+
+</html>

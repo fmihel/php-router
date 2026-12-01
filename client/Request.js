@@ -59,6 +59,7 @@ class Request {
                     curl,
                     url,
                     attrs,
+                    responseHeaders: res.headers,
                     data: json['data'],
                 });
                 return out;
@@ -124,6 +125,7 @@ class Request {
                     to,
                     attrs,
                     sendingData: data,
+                    responseHeaders: res.headers,
                     data: json['data'],
                 });
                 return out;

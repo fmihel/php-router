@@ -40,8 +40,14 @@ class response
     /** Разрешать cookie/credentials в кросс-доменных запросах (нельзя вместе с '*'). */
     public static $corsCredentials = false;
 
-    public static $corsHeaders = 'Authorization, Content-Type, X-CSRF-Token, Cache-Control, Pragma';
+    public static $corsHeaders = 'Authorization, Content-Type, X-CSRF-Token, X-Refresh-Token, Cache-Control, Pragma';
     public static $corsMethods = 'GET, POST, OPTIONS';
+
+    /**
+     * Заголовки ответа, доступные клиентскому JS в кросс-доменном сценарии.
+     * Нужны, чтобы клиент мог прочитать обновлённый токен (sliding refresh).
+     */
+    public static $corsExposeHeaders = 'X-Refresh-Token';
 
     /** Применить CORS-заголовки к текущему ответу. */
     private static function cors(): void
@@ -75,6 +81,10 @@ class response
 
         header('Access-Control-Allow-Headers: ' . self::$corsHeaders);
         header('Access-Control-Allow-Methods: ' . self::$corsMethods);
+
+        if (self::$corsExposeHeaders !== '') {
+            header('Access-Control-Expose-Headers: ' . self::$corsExposeHeaders);
+        }
     }
 
     /** Завершает обработку preflight-запроса (OPTIONS). */

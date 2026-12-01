@@ -7,6 +7,7 @@ require_once __DIR__ . '/exceptions/NotConfigured.php';
 
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use fmihel\console;
 use fmihel\router\exceptions\AccessDenied;
 use fmihel\router\exceptions\MethodIsNotDefined;
 use fmihel\router\exceptions\NotConfigured;
@@ -46,10 +47,43 @@ class session
     public static $cookieDomain   = '';
     public static $cookieSameSite = 'Lax'; // для cross-site = "None"  !! выставить cookieSecure = true !!!
     /** null — определять автоматически по HTTPS */
-    public static $cookieSecure = null; // true - если $cookieSameSite = "None 
+    public static $cookieSecure = null; // true - если $cookieSameSite = "None
+
+    /**
+     * Скользящее продление токена (sliding expiration).
+     *  - false (по умолчанию) — токен живёт ровно $expire от момента выпуска;
+     *  - true — при каждом запросе проверяется остаток жизни, и если он меньше
+     *    порога $refreshThreshold, выпускается новый токен с продлённым exp.
+     */
+    public static $refresh = false;
+
+    /**
+     * Порог продления:
+     *  - (0..1)    — доля от исходного времени жизни токена (рекомендуется);
+     *  - целое > 1 — фиксированное число СЕКУНД.
+     * Пример: 0.25 — продлевать, когда осталось ≤ 25% от времени жизни.
+     */
+    public static $refreshThreshold = 0.25;
+
+    /**
+     * Абсолютный потолок жизни сессии от момента ПЕРВОГО входа (секунды).
+     * По достижении потолка продление прекращается, даже если $refresh = true.
+     *  - null — без потолка (сессия может продлеваться бесконечно);
+     *  - по умолчанию ~3 года.
+     */
+    public static $refreshMaxAge = 94608000; // 3 * 365 * 86400
+
+    /** заголовок, в котором обновлённый токен уходит клиенту (header-режим) */
+    public static $tokenHeader = 'X-Refresh-Token';
 
     protected static $token     = false;
     protected static $tokenData = [];
+
+    /** момент первого входа (claim 'fat'), для расчёта $refreshMaxAge */
+    protected static $tokenFirstAt = 0;
+
+    /** токен, выпущенный при продлении в текущем запросе (или false) */
+    protected static $refreshedToken = false;
 
     private static $_loading_token = false;
 
@@ -72,10 +106,14 @@ class session
                 throw new AccessDenied();
             }
 
-            self::$token     = self::createToken($tokenData);
+            // Первый вход: фиксируем момент старта сессии (claim 'fat')
+            self::$tokenFirstAt   = time();
+            self::$refreshedToken = false;
+
+            self::$token     = self::createToken($tokenData, self::$tokenFirstAt);
             self::$tokenData = $tokenData;
 
-            // Ротация CSRF-токена только при логине (refresh отсутствует)
+            // Ротация CSRF-токена только при логине (при продлении не трогаем)
             self::issue(self::$token, true);
 
         } catch (\Exception $e) {
@@ -111,12 +149,17 @@ class session
                 throw new \UnexpectedValueException('data is missing');
             }
 
-            self::$token     = $token;
-            self::$tokenData = $unpack['data'];
+            self::$token          = $token;
+            self::$tokenData      = $unpack['data'];
+            self::$tokenFirstAt   = (int) ($unpack['fat'] ?? $unpack['iat'] ?? time());
+            self::$refreshedToken = false;
 
             // Токен уже выпущен/принят — CSRF не ротируем, иначе при
             // параллельных запросах cookie перезапишется и проверка сломается.
             self::issue($token);
+
+            // Скользящее продление: если остаток жизни ниже порога — перевыпуск
+            self::maybeRefresh($unpack);
 
         } catch (\Exception $e) {
             self::reset();
@@ -175,19 +218,87 @@ class session
         }
     }
 
-    private static function createToken(array $data): string
+    private static function createToken(array $data, ?int $firstAt = null): string
     {
         self::assertConfigured();
 
         $now     = time();
+        $firstAt = $firstAt ?? $now;
         $payload = [
             'iss'  => self::$server,                      // issuer
             'iat'  => $now,                               // issued at
             'exp'  => $now + (int) self::$expire * 86400, // expiration
+            'fat'  => $firstAt,                           // first authorized at (потолок сессии)
             'data' => $data,
         ];
 
         return JWT::encode($payload, self::$key, 'HS256');
+    }
+
+    /**
+     * Скользящее продление токена. Если $refresh выключен или остаток жизни
+     * больше порога — ничего не делает. Иначе перевыпускает токен с новым exp,
+     * сохраняя исходный 'fat' (потолок $refreshMaxAge не сбрасывается).
+     *
+     * @param array $payload раскодированный payload текущего токена
+     */
+    private static function maybeRefresh(array $payload): void
+    {
+        if (! self::$refresh) {
+            return;
+        }
+
+        $now = time();
+        $exp = (int) ($payload['exp'] ?? 0);
+        $iat = (int) ($payload['iat'] ?? $now);
+
+        if ($exp <= 0 || $exp <= $now) {
+            return; // просрочен — JWT отклонит его раньше
+        }
+
+        $lifetime = max(1, $exp - $iat); // исходное «окно» жизни
+        $left     = $exp - $now;         // сколько осталось
+
+        // Порог: доля от lifetime (0..1) либо фиксированные секунды (>1)
+        $threshold = self::$refreshThreshold <= 1
+            ? (int) floor($lifetime * self::$refreshThreshold)
+            : (int) self::$refreshThreshold;
+
+        if ($left > $threshold) {
+            return; // до истечения ещё далеко
+        }
+
+        // Абсолютный потолок жизни сессии от первого входа
+        if (self::$refreshMaxAge !== null
+            && ($now - self::$tokenFirstAt) >= (int) self::$refreshMaxAge) {
+            return;
+        }
+
+        $token = self::createToken(self::$tokenData, self::$tokenFirstAt);
+        console::log($token);
+        self::$token          = $token;
+        self::$refreshedToken = $token;
+
+        // cookie-режим: переустановка httpOnly-cookie — клиенту знать не нужно
+        self::issue($token);
+
+        // header-режим: сообщаем новый токен отдельным заголовком
+        if (! self::isCookieMode()) {
+            self::sendRefreshHeader($token);
+        }
+    }
+
+    private static function sendRefreshHeader(string $token): void
+    {
+        if (! headers_sent()) {
+            header(self::$tokenHeader . ': ' . $token);
+        }
+    }
+
+    /** Токен, выпущенный при продлении в текущем запросе (или null). */
+    public static function refreshedToken(): ?string
+    {
+        return self::$refreshedToken ?: null;
     }
 
     /**
@@ -210,8 +321,10 @@ class session
 
     private static function reset(): void
     {
-        self::$token     = false;
-        self::$tokenData = [];
+        self::$token          = false;
+        self::$tokenData      = [];
+        self::$tokenFirstAt   = 0;
+        self::$refreshedToken = false;
     }
 
     private static function assertConfigured(): void
@@ -314,6 +427,33 @@ class session
         }
 
         setcookie($name, $value, $options);
+    }
+
+    /**
+     * Данные текущего токена для диагностики: данные (data) и временные claim'ы.
+     * Удобно для отладки sliding-продления.
+     *
+     * @return array{data: array, iat: int, exp: int, fat: int, expiresIn: int}
+     */
+    public static function claims(): array
+    {
+        if (! self::$token) {
+            return [];
+        }
+
+        $decoded = JWT::decode(self::$token, new Key(self::$key, 'HS256'));
+        $payload = json_decode(json_encode($decoded), true);
+
+        $exp = (int) ($payload['exp'] ?? 0);
+        $iat = (int) ($payload['iat'] ?? 0);
+
+        return [
+            'data'      => self::$tokenData,
+            'iat'       => $iat,
+            'exp'       => $exp,
+            'fat'       => (int) ($payload['fat'] ?? $iat),
+            'expiresIn' => max(0, $exp - time()),
+        ];
     }
 
     /** проверка авторизации по логин/паролю, должен вернуть структуру, которая упакуется в token

@@ -11,6 +11,8 @@ class Session {
      * @param {string} [options.loginScript='login.php'] - скрипт авторизации
      * @param {string} [options.csrfVar='csrf_token'] - имя cookie с CSRF-токеном
      * @param {string} [options.csrfHeader='X-CSRF-Token'] - заголовок для CSRF-токена
+     * @param {string} [options.refreshHeader='X-Refresh-Token'] - заголовок ответа,
+     *        в котором сервер возвращает обновлённый (sliding) токен
      * @param {RequestCredentials} [options.credentials] - режим credentials для fetch
      *        (по умолчанию 'include' в cookie-режиме, 'same-origin' иначе)
      */
@@ -23,6 +25,7 @@ class Session {
         this.storageVar = options.storageVar ?? 'jwt';
         this.csrfVar = options.csrfVar ?? 'csrf_token';
         this.csrfHeader = options.csrfHeader ?? 'X-CSRF-Token';
+        this.refreshHeader = options.refreshHeader ?? 'X-Refresh-Token';
         this.credentials = options.credentials ?? (this.mode === 'cookie' ? 'include' : 'same-origin');
 
         this._listeners = {
@@ -54,6 +57,16 @@ class Session {
                     if (csrf) {
                         headers[this.csrfHeader] = csrf;
                     }
+                }
+            }
+
+            // Скользящее продление (header-режим): сервер вернул обновлённый токен
+            // в заголовке ответа — сохраняем его для последующих запросов.
+            if (ev === 'after' && this.mode === 'local' && config?.responseHeaders?.get) {
+                const fresh = config.responseHeaders.get(this.refreshHeader);
+                if (fresh && fresh !== this.data?.token) {
+                    this.data = { ...(this.data || {}), token: fresh };
+                    this._saveToken(fresh);
                 }
             }
 
