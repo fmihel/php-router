@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\router;
 
 require_once __DIR__ . '/exceptions/TokenException.php';
@@ -14,8 +15,8 @@ use fmihel\router\exceptions\NotConfigured;
 
 class session
 {
-    const EXCEPTION   = '-exception-';
-    const DEFAULT_KEY = 'replace';
+    public const EXCEPTION   = '-exception-';
+    public const DEFAULT_KEY = 'replace';
 
     /** issuer: токен действителен только для этого сервера/приложения */
     public static $server = 'local';
@@ -33,6 +34,11 @@ class session
      *              для изменяющих методов включается CSRF double-submit.
      */
     public static $tokenMode = 'header';
+
+    // использовать автооризацию по хешу токена из GET запроса
+    public static $enableGetAuthorize = false;
+    // имя GET переменой содержащей хеш токена
+    public static $getTokenHashVar = 'tkn';
 
     /** имя httpOnly-cookie с токеном */
     public static $cookieName = 'jwt';
@@ -218,7 +224,7 @@ class session
         }
     }
 
-    private static function createToken(array $data, ?int $firstAt = null): string
+    protected static function createToken(array $data, ?int $firstAt = null): string
     {
         self::assertConfigured();
 
@@ -341,7 +347,14 @@ class session
         }
         self::$_loading_token = true;
 
-        // 1. Bearer-заголовок
+        // 1. Авторизация по переменной из GET
+        if (self::$enableGetAuthorize && !empty(self::$getTokenHashVar) && isset($_GET[self::$getTokenHashVar])) {
+
+            $hash        = $_GET[self::$getTokenHashVar];
+            self::$token = static::hashToToken($hash);
+            return self::$token;
+        }
+        // 2. Bearer-заголовок
         $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
         if ($auth === '' && function_exists('getallheaders')) {
             $headers = getallheaders();
@@ -353,7 +366,7 @@ class session
             return self::$token;
         }
 
-        // 2. httpOnly-cookie (только в cookie-режиме)
+        // 3. httpOnly-cookie (только в cookie-режиме)
         if (self::isCookieMode() && ! empty($_COOKIE[self::$cookieName])) {
             self::$token = $_COOKIE[self::$cookieName];
             return self::$token;
@@ -465,6 +478,24 @@ class session
     }
 
     protected static function data(string $name, $default = self::EXCEPTION)
+    {
+        throw new MethodIsNotDefined(__METHOD__);
+    }
+
+    /** метод должен преобразовать $token в его более короткий аналог
+     * для использования в авторизации при помощи GET параметра
+     * см. tokenFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
+    */
+    public static function tokenToHash(string $token): string
+    {
+        throw new MethodIsNotDefined(__METHOD__);
+    }
+
+    /** метод должен преобразовать более короткий аналог токена в $token
+     * для использования в авторизации при помощи GET параметра
+     * см. tokenFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
+    */
+    public static function hashToToken(string $hash): string
     {
         throw new MethodIsNotDefined(__METHOD__);
     }

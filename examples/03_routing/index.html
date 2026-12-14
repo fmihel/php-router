@@ -44,8 +44,8 @@
         function send2() {
             request
                 .send({
-                    to: 'ajax/handler1',
-                    data: { text: 'test2' },
+                    to: 'ajax/handler2',
+                    data: 'simple data'
                 })
                 .then((o) => {
                     console.log(o);

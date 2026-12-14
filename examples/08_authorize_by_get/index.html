@@ -1,0 +1,84 @@
+<html>
+<style>
+    body {
+        background-color: #212728;
+        color: limegreen;
+        padding: 2rem;
+    }
+    a {
+        color: limegreen;
+    }
+
+    input,
+    textarea {
+        display: block;
+        margin-bottom: 0.5rem;
+        min-width: 15rem;
+    }
+
+    textarea {
+        min-height: 200px;
+    }
+
+    hr {
+        color: rgba(177, 133, 133, 0);
+        border-color: rgb(95, 95, 95);
+        background-color: rgba(0, 0, 0, 0);
+    }
+
+    pre {
+        color: white;
+        margin: 0;
+        margin-bottom: 1rem;
+        padding: 0;
+        border: 1px solid rgb(95, 95, 95);
+        background-color: #151717;
+    }
+</style>
+
+<body>
+    <h2><a id="link-root" href="..">examples<a> / 08_authorize_by_gets</h2>
+    <input id="send" type="button" value="send data" />
+    <textarea id="status" value="..."></textarea>
+
+    </script>
+
+    <script type="module">
+        import { Request } from './../../client/Request.js';
+        
+        const request = new Request({
+            router:'./examples/08_authorize_by_get/router.php'
+        });
+
+        const $send = document.getElementById('send');
+        const $status = document.getElementById('status');
+        const $linkRoot = document.getElementById('link-root');
+        $linkRoot.href = window.location.origin + '/examples.html';
+
+        function msg(str) {
+            $status.value += ($status.value ? '\n' : '') + `${str}`;
+            $status.scrollTop = $status.scrollHeight;
+        }
+
+        function send() {
+            request
+                .get({
+                    to: 'ajax/handler',
+                    attrs:{
+                        tkn:'abcde',
+                        text:'text in get...'
+                    }
+                })
+                .then((o) => {
+                    console.log(o);
+                })
+                .catch((e) => {
+                    console.log(e);
+                });
+        }
+
+        $send.addEventListener('click', send);
+    </script>
+</body>
+
+</html>

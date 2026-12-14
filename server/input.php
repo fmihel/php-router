@@ -1,11 +1,12 @@
 <?php
+
 namespace fmihel\router;
 
 use fmihel\router\exceptions\InputException;
 
 class input
 {
-    const EXCEPTION                    = '-exception-';
+    public const EXCEPTION             = '-exception-';
     private static $_data              = null;
     private static $_data_is_ready     = false;
     private static $_route             = null;
@@ -16,6 +17,9 @@ class input
     /** @var callable распаковщик, регистрируются снаружи */
     private static $_unpacker = null;
 
+    /** получаем полезную нагрузку из POST запроса (POST['data'][$name])
+     *  если в data лежит не хеш массив, то запрос с $name вернет $default
+    */
     public static function data($name = '', $default = self::EXCEPTION)
     {
         try {
@@ -42,18 +46,19 @@ class input
         }
     }
 
+    /** получаем полезную нагрузку из GET запроса */
     public static function attrs($name = '', $default = self::EXCEPTION)
     {
         try {
+
             $GET = $_GET ?? [];
 
             if (empty($name)) {
                 return $GET;
             }
 
-            if (isset($GET[$name])) {
+            if (array_key_exists($name, $GET)) {
                 return $GET[$name];
-
             }
 
             throw new InputException("$name is not GET var");
@@ -67,6 +72,47 @@ class input
             }
         }
 
+    }
+
+    public static function existData(array $names): bool
+    {
+        if (count($names) === 0) {
+            return false;
+        };
+
+        $data = self::getEnv('data');
+
+        if (gettype($data) !== 'array') {
+            return false;
+        }
+
+        foreach ($names as $name) {
+            if (empty($name)) {
+                throw new \Exception("empty name ");
+            }
+            if (!array_key_exists($name, $data)) {
+                return false;
+            }
+        };
+        return true;
+    }
+
+    public static function existAttr(array $names): bool
+    {
+        if (count($names) === 0) {
+            return false;
+        };
+        $GET = $_GET ?? [];
+        foreach ($names as $name) {
+            if (empty($name)) {
+                throw new \Exception("empty name ");
+            }
+
+            if (!array_key_exists($name, $GET)) {
+                return false;
+            }
+        };
+        return true;
     }
 
     public static function route(): string

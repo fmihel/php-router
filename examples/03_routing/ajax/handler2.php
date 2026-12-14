@@ -4,7 +4,7 @@ use fmihel\console;
 use fmihel\router\input;
 use fmihel\router\response;
 
-$data = input::data('text');
+$data = input::data();
 
 console::log($data);
 
