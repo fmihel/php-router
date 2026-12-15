@@ -24,7 +24,8 @@ class Crypto {
          }
 
 
-         if (ev === 'before') {
+         // шифрует только если есть параметр data, как POST для GET data не сучествует
+         if (ev === 'before' && ('data' in config)) {
             config.data = await this.encrypt(config.data, this.session.data.pub);
             config.vars = { ...config.vars, enc: true }
          }

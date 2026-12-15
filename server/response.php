@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\router;
 
 require_once __DIR__ . '/exceptions/NotConfigured.php';
@@ -7,18 +8,18 @@ use fmihel\router\exceptions\NotConfigured;
 
 class response
 {
-    const EXCEPTION            = '-exception-';
-    const HTML_SEND_USE_SCRIPT = 0;
-    const HTML_SEND_USE_SERVER = 1;
+    public const EXCEPTION            = '-exception-';
+    public const HTML_SEND_USE_SCRIPT = 0;
+    public const HTML_SEND_USE_SERVER = 1;
 
-    const HTTP_OK_200                    = 200; // все ок
-    const HTTP_NO_CONTENT_204            = 204; // запрос успешный, но в теле нет контента
-    const HTTP_BAD_REQUEST_400           = 400; // пришли неправильные данные
-    const HTTP_UNAUTHORIZED_401          = 401; // нужна авторизация
-    const HTTP_NOT_FOUND_404             = 404; // не найдено
-    const HTTP_INTERNAL_SERVER_ERROR_500 = 500; // ошибка на сервере
+    public const HTTP_OK_200                    = 200; // все ок
+    public const HTTP_NO_CONTENT_204            = 204; // запрос успешный, но в теле нет контента
+    public const HTTP_BAD_REQUEST_400           = 400; // пришли неправильные данные
+    public const HTTP_UNAUTHORIZED_401          = 401; // нужна авторизация
+    public const HTTP_NOT_FOUND_404             = 404; // не найдено
+    public const HTTP_INTERNAL_SERVER_ERROR_500 = 500; // ошибка на сервере
 
-    const HTTP_CODE_STR = [
+    public const HTTP_CODE_STR = [
         self::HTTP_OK_200                    => '200: ok',
         self::HTTP_NO_CONTENT_204            => '204: запрос успешный, но в теле нет контента',
         self::HTTP_BAD_REQUEST_400           => '400: пришли неправильные данные',
@@ -127,7 +128,7 @@ class response
             'payload' => $payload,
         ], 200);
     }
-
+    // алиас success
     public static function ok($payload = '')
     {
         self::success($payload);

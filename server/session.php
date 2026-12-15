@@ -2,13 +2,8 @@
 
 namespace fmihel\router;
 
-require_once __DIR__ . '/exceptions/TokenException.php';
-require_once __DIR__ . '/exceptions/AccessDenied.php';
-require_once __DIR__ . '/exceptions/NotConfigured.php';
-
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
-use fmihel\console;
 use fmihel\router\exceptions\AccessDenied;
 use fmihel\router\exceptions\MethodIsNotDefined;
 use fmihel\router\exceptions\NotConfigured;
@@ -281,7 +276,7 @@ class session
         }
 
         $token = self::createToken(self::$tokenData, self::$tokenFirstAt);
-        console::log($token);
+
         self::$token          = $token;
         self::$refreshedToken = $token;
 
@@ -331,6 +326,7 @@ class session
         self::$tokenData      = [];
         self::$tokenFirstAt   = 0;
         self::$refreshedToken = false;
+        self::$_loading_token = false;
     }
 
     private static function assertConfigured(): void

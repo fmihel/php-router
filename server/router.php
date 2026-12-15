@@ -1,4 +1,5 @@
 <?php
+
 namespace fmihel\router;
 
 use fmihel\router\exceptions\InvalidRoute;
@@ -11,7 +12,7 @@ class router
 {
     public static function enable(): bool
     {
-        return input::route();
+        return trim(input::route()) !== '';
     }
 
     /**

@@ -30,7 +30,7 @@ class input
                 return $data;
             }
 
-            if (isset($data[$name])) {
+            if (array_key_exists($name, $data)) {
                 return $data[$name];
             }
 
@@ -120,36 +120,40 @@ class input
         return self::getEnv('route');
     }
 
-    public static function getHeaderVar(string $name, $default = self::EXCEPTION): string
-    {
-        $name = strtoupper(trim($name));
-        if (strpos($name, 'HTTP_') !== 0) {
-            $name = 'HTTP_' . $name;
-        }
-        $name = str_replace('-', '_', $name);
+    // public static function getHeaderVar(string $name, $default = self::EXCEPTION): string
+    // {
+    //     $name = strtoupper(trim($name));
+    //     if (strpos($name, 'HTTP_') !== 0) {
+    //         $name = 'HTTP_' . $name;
+    //     }
+    //     $name = str_replace('-', '_', $name);
 
-        if (isset($_SERVER[$name])) {
-            // Получаем значение и декодируем обратно из URL-формата (если кодировали в JS)
-            $rawHeader = $_SERVER[$name];
-            $myData    = urldecode($rawHeader);
+    //     if (isset($_SERVER[$name])) {
+    //         // Получаем значение и декодируем обратно из URL-формата (если кодировали в JS)
+    //         $rawHeader = $_SERVER[$name];
+    //         $myData    = urldecode($rawHeader);
 
-            return htmlspecialchars($myData);
-        }
-        if ($default === self::EXCEPTION) {
-            throw new \Exception("not exists $name");
-        }
-        return $default;
-    }
+    //         return htmlspecialchars($myData);
+    //     }
+    //     if ($default === self::EXCEPTION) {
+    //         throw new \Exception("not exists $name");
+    //     }
+    //     return $default;
+    // }
 
     private static function _load_env_route()
     {
         if (! self::$_route_is_ready) {
+
             self::$_route_is_ready = true;
-            if (isset($_GET['to'])) {
-                self::$_route = $_GET['to'];
+            $to                    = $_GET['to'] ?? '';
+
+            if (gettype($to) === 'string' && !empty($to)) {
+                self::$_route = $to;
             } else {
                 self::$_route = self::$_envelope['to'] ?? '';
             }
+
         }
     }
 

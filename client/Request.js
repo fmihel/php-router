@@ -22,7 +22,7 @@ class Request {
         config = await this._callInterceptors('before', config);
 
         const curl = this.prepareUrl(config.url, {
-            to,
+            to: config.to,
             ...config.attrs,
             ...(noCache ? { _nc: Date.now().toString() } : {}),
         });
@@ -54,11 +54,9 @@ class Request {
                 }
 
                 const out = await this._callInterceptors('after', {
-                    ...params,
+                    ...config,
                     status,
                     curl,
-                    url,
-                    attrs,
                     responseHeaders: res.headers,
                     data: json['data'],
                 });
@@ -67,7 +65,7 @@ class Request {
                 throw `status = ${status}`;
             }
         } catch (error) {
-            await this._callInterceptors('error', { error, curl, url, attrs, status, ...params });
+            await this._callInterceptors('error', { ...config, curl, status, error });
             throw error;
         }
     }
@@ -87,7 +85,7 @@ class Request {
         let config = { url, to, attrs, data, headers, vars, ...params };
         config = await this._callInterceptors('before', config);
 
-        let body = { to, data: config.data, ...config.vars };
+        let body = { to: config.to, data: config.data, ...config.vars };
 
         const options = {
             method: 'POST',
@@ -119,7 +117,7 @@ class Request {
                     throw `no data in reqponse`;
                 }
                 let out = await this._callInterceptors('after', {
-                    ...params,
+                    ...config,
                     status,
                     url,
                     to,
@@ -134,13 +132,13 @@ class Request {
             }
         } catch (error) {
             let e = {
+                ...config,
                 error,
                 url,
                 to,
                 attrs,
                 sendingData: data,
                 status,
-                ...params,
             };
             await this._callInterceptors('error', e);
             throw e;
