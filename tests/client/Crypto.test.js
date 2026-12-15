@@ -1,3 +1,8 @@
+// @vitest-environment node
+// libsodium проверяет, что буферы принадлежат «своему» realm Uint8Array.
+// В jsdom from_string() создаёт Uint8Array из другого realm, и
+// crypto_box_seal падает с "unsupported input type for message",
+// поэтому этой группе тестов нужен нативный node-реalm.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
