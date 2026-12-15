@@ -1,5 +1,21 @@
 {
+  "name": "php-router",
+  "version": "1.0.0",
+  "description": "php/js client server simple router",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:server && npm run test:client",
+    "test:server": "php vendor/phpunit/phpunit/phpunit",
+    "test:server:watch": "php tests/server/watch.php",
+    "test:client": "vitest run",
+    "test:client:watch": "vitest"
+  },
   "dependencies": {
     "libsodium-wrappers": "^0.8.4"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1",
+    "vitest": "^2.1.9"
   }
 }

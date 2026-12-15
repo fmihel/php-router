@@ -12,14 +12,28 @@
     "autoload": {
         "psr-4": {
             "fmihel\\router\\": "server/"
+        },
+        "files": [
+            "server/utils/generateKey.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "fmihel\\router\\tests\\": "tests/server/"
         }
     },
     "require": {
         "php": "^7.4 || ^8.0",
+        "ext-sodium": "*",
         "firebase/php-jwt": "^6.10 || ^7.0"
     },
     "require-dev": {
-        "fmihel/console-log": "^1.8"
+        "fmihel/console-log": "^1.8",
+        "phpunit/phpunit": "^9.5"
+    },
+    "scripts": {
+        "test": "phpunit",
+        "test:watch": "php tests/server/watch.php"
     },
     "config": {
         "policy": {
