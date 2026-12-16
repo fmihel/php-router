@@ -72,7 +72,7 @@ class session extends fmihel\router\session
         /** здесь нужно использовать связку хеш - токен, для поиска ранее созданных токенов см. tokenToHash */
         if ($hash === 'abcde') {
             $tokenData = self::checkLogin('3', '3');
-            $token     = self::createToken($tokenData, time());
+            $token     = self::createToken($tokenData);
             return $token;
         }
         return '';

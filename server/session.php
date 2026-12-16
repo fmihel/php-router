@@ -219,17 +219,28 @@ class session
         }
     }
 
-    protected static function createToken(array $data, ?int $firstAt = null): string
+    protected static function createToken(array $data, ?int $firstAt = null, array $define = []): string
     {
         self::assertConfigured();
+
+        $define = [
+            'expire'  => self::$expire,
+            'refresh' => true,
+            ...$define
+        ];
+
+        $server  = self::$server;
+        $expire  = (int) $define['expire'];
+        $refresh = $define['refresh'];
 
         $now     = time();
         $firstAt = $firstAt ?? $now;
         $payload = [
-            'iss'  => self::$server,                      // issuer
-            'iat'  => $now,                               // issued at
-            'exp'  => $now + (int) self::$expire * 86400, // expiration
-            'fat'  => $firstAt,                           // first authorized at (потолок сессии)
+            'iss'  => $server,                // issuer
+            'iat'  => $now,                   // issued at ( когда выдан)
+            'exp'  => $now + $expire * 86400, // expiration ( дата окончания срока годности)
+            'fat'  => $firstAt,               // first authorized at (потолок сессии)
+            'rfsh' => $refresh,               //  токен подлежит автопродлению?
             'data' => $data,
         ];
 
@@ -248,6 +259,14 @@ class session
         if (! self::$refresh) {
             return;
         }
+
+        // Одноразовый токен: продление запрещено самим токеном.
+        // Отсутствие claim'а трактуем как true — совместимость со старыми токенами.
+        $tokenRefresh = array_key_exists('rfsh', $payload) ? (bool) $payload['rfsh'] : true;
+        if (! $tokenRefresh) {
+            return;
+        }
+
 
         $now = time();
         $exp = (int) ($payload['exp'] ?? 0);
@@ -461,6 +480,7 @@ class session
             'iat'       => $iat,
             'exp'       => $exp,
             'fat'       => (int) ($payload['fat'] ?? $iat),
+            'rfsh'      => array_key_exists('rfsh', $payload) ? (bool) $payload['rfsh'] : true,
             'expiresIn' => max(0, $exp - time()),
         ];
     }
