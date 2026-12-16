@@ -7,6 +7,7 @@ use Firebase\JWT\Key;
 use fmihel\router\exceptions\AccessDenied;
 use fmihel\router\exceptions\MethodIsNotDefined;
 use fmihel\router\exceptions\NotConfigured;
+use fmihel\router\utils\time;
 
 class session
 {
@@ -19,8 +20,8 @@ class session
     /** секретный ключ; значение по умолчанию недопустимо (см. assertConfigured) */
     public static $key = self::DEFAULT_KEY;
 
-    /** время жизни токена в ДНЯХ (переводится в стандартный claim exp) */
-    public static $expire = 366;
+    /** время жизни токена в СЕКУНДАХ (переводится в стандартный claim exp) */
+    public static $expire = time::SECONDS_IN_YEAR * 1; // 366 * 86400 (эквивалент прежних 366 дней)
 
     /**
      * Способ хранения токена на клиенте:
@@ -72,7 +73,7 @@ class session
      *  - null — без потолка (сессия может продлеваться бесконечно);
      *  - по умолчанию ~3 года.
      */
-    public static $refreshMaxAge = 94608000; // 3 * 365 * 86400
+    public static $refreshMaxAge = time::SECONDS_IN_YEAR * 3; // 3 года
 
     /** заголовок, в котором обновлённый токен уходит клиенту (header-режим) */
     public static $tokenHeader = 'X-Refresh-Token';
@@ -238,7 +239,7 @@ class session
         $payload = [
             'iss'  => $server,                // issuer
             'iat'  => $now,                   // issued at ( когда выдан)
-            'exp'  => $now + $expire * 86400, // expiration ( дата окончания срока годности)
+            'exp'  => $now + $expire, // expiration ( дата окончания срока годности)
             'fat'  => $firstAt,               // first authorized at (потолок сессии)
             'rfsh' => $refresh,               //  токен подлежит автопродлению?
             'data' => $data,
@@ -411,7 +412,7 @@ class session
 
     private static function setTokenCookie(string $token): void
     {
-        self::setCookie(self::$cookieName, $token, time() + (int) self::$expire * 86400, true);
+        self::setCookie(self::$cookieName, $token, time() + (int) self::$expire, true);
     }
 
     private static function rotateCsrfCookie(): void
@@ -420,7 +421,7 @@ class session
         self::setCookie(
             self::$csrfCookie,
             bin2hex(random_bytes(32)),
-            time() + (int) self::$expire * 86400, // было 0 → session-cookie
+            time() + (int) self::$expire, // было 0 → session-cookie
             false
         );
     }

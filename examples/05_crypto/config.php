@@ -1,13 +1,14 @@
 <?php
 
-define('config',
+define(
+    'config',
     [
         'router' => [
             'session' => [
-                'jwt'       => [
+                'jwt' => [
                     'key'    => 'wefhg-23434-werf83hjjh-gwerf27jjakskdlsl', // Секретный ключ (должен быть очень сложным
                     'server' => 'local',                                    // Issuer: для какого сервера выпущен токен
-                    'expire' => 366,                                        // кол-во дней жизни (кладётся в claim exp)
+                    'expire' => 31622400,                                   // время жизни в СЕКУНДАХ (кладётся в claim exp)
                 ],
                 // Способ хранения токена на клиенте:
                 //   'header' — Bearer-токен (клиент хранит сам, напр. localStorage);
@@ -19,7 +20,7 @@ define('config',
                     'credentials' => true,
                 ],
             ],
-            'crypto'  => [
+            'crypto' => [
                 'key' => 'qwejdgjh-qwedh-qwedhg-qwedqwe',
             ],
         ],

@@ -18,7 +18,7 @@ class SessionTest extends RouterTestCase
         parent::setUp();
         session::$key                = self::KEY;
         session::$server             = self::SERVER;
-        session::$expire             = 1;
+        session::$expire             = 60 * 60;
         session::$tokenMode          = 'header';
         session::$enableGetAuthorize = false;
         session::$refresh            = false;

@@ -104,8 +104,8 @@ define('config', [
             'key'    => 'very-long-random-secret',
             // issuer - уникальное имя сервера
             'server' => 'local',
-            // время жизни в днях
-            'expire' => 366,
+            // время жизни в секундах
+            'expire' => 31622400,
         ],
         // 'header' | 'cookie'
         'tokenMode'       => 'cookie',

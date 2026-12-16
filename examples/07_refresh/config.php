@@ -1,12 +1,13 @@
 <?php
+
 define('CONFIG_EXCEPTION', '-exception-');
 define('config', [
-    'jwt'              => [
+    'jwt' => [
         'key'    => 'wefhg-23434-werf83hjjh-gwerf27jjakskdlsl', // Секретный ключ (должен быть очень сложным)
         'server' => 'local',                                    // Issuer: для какого сервера выпущен токен
 
-        // Время жизни токена в ДНЯХ. Для наглядности демонстрации — 1 день.
-        'expire' => 1,
+        // Время жизни токена в СЕКУНДАХ. Для наглядности демонстрации — 1 день (86400 сек).
+        'expire' => 86400,
     ],
 
     // Способ хранения токена на клиенте:
@@ -14,15 +15,15 @@ define('config', [
     //   'cookie' — httpOnly-cookie (защита от XSS) + CSRF double-submit.
     // В cookie-режиме продление полностью прозрачно: сервер переустанавливает
     // cookie сам, клиенту ничего читать не нужно.
-    'tokenMode'        => 'header',
+    'tokenMode' => 'header',
     // 'tokenMode'       => 'cookie',
 
     // CORS: '*' — разрешить любые origin, либо массив белого списка
-    'cors'             => ['http://localhost', 'http://127.0.0.1'],
-    'corsCredentials'  => false,
+    'cors'            => ['http://localhost', 'http://127.0.0.1'],
+    'corsCredentials' => false,
 
     // --- Скользящее продление токена (sliding expiration) ---
-    'refresh'          => true,
+    'refresh' => true,
 
     // Порог продления:
     //   0.9999 — ДЕМО-значение: продление сработает уже через ~9 секунд
@@ -32,6 +33,6 @@ define('config', [
 
     // Абсолютный потолок жизни сессии от ПЕРВОГО входа (секунды):
     //   94608000 ≈ 3 года; null — сессия может продлеваться бесконечно.
-    'refreshMaxAge'    => 94608000,
+    'refreshMaxAge' => 94608000,
 
 ]);

@@ -1,6 +1,6 @@
 <?php
 
-namespace fmihel\router\tests;
+namespace fmihel\router\tests\utils;
 
 use fmihel\router\utils\file;
 use PHPUnit\Framework\TestCase;
