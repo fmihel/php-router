@@ -365,14 +365,7 @@ class session
         }
         self::$_loading_token = true;
 
-        // 1. Авторизация по переменной из GET
-        if (self::$enableGetAuthorize && !empty(self::$getTokenHashVar) && isset($_GET[self::$getTokenHashVar])) {
-
-            $hash        = $_GET[self::$getTokenHashVar];
-            self::$token = static::hashToToken($hash);
-            return self::$token;
-        }
-        // 2. Bearer-заголовок
+        // 1. Bearer-заголовок
         $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
         if ($auth === '' && function_exists('getallheaders')) {
             $headers = getallheaders();
@@ -384,9 +377,17 @@ class session
             return self::$token;
         }
 
-        // 3. httpOnly-cookie (только в cookie-режиме)
+        // 2. httpOnly-cookie (только в cookie-режиме)
         if (self::isCookieMode() && ! empty($_COOKIE[self::$cookieName])) {
             self::$token = $_COOKIE[self::$cookieName];
+            return self::$token;
+        }
+
+        // 3. Авторизация по переменной из GET
+        if (self::$enableGetAuthorize && !empty(self::$getTokenHashVar) && isset($_GET[self::$getTokenHashVar])) {
+
+            $hash        = $_GET[self::$getTokenHashVar];
+            self::$token = static::hashToToken($hash);
             return self::$token;
         }
 

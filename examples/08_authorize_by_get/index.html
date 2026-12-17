@@ -38,6 +38,9 @@
 
 <body>
     <h2><a id="link-root" href="..">examples<a> / 08_authorize_by_gets</h2>
+    <p>
+        Пример отправки запроса с авторизацией по хешу
+    </p>
     <input id="send" type="button" value="send data" />
     <textarea id="status" value="..."></textarea>
 
@@ -71,6 +74,7 @@
                 })
                 .then((o) => {
                     console.log(o);
+                    
                 })
                 .catch((e) => {
                     console.log(e);

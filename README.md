@@ -310,6 +310,16 @@ await session.authorizeByLogin('1', '1');
 // Авто-вход по сохранённому токену (при загрузке страницы)
 session.authorizeByToken().catch(() => {});
 
+// Вход по короткому хешу токена из GET-параметра текущей страницы
+// (например, ссылка вида .../index.html?tkn=abcde).
+// Клиент читает хеш из window.location, отправляет его GET-запросом
+// на loginScript и после успеха удаляет параметр из адресной строки.
+// Имя параметра задаётся options.getTokenHashVar (по умолчанию 'tkn')
+// и должно совпадать с session::$getTokenHashVar на сервере.
+await session.authorizeByHash();
+// либо с явной передачей хеша:
+// await session.authorizeByHash('abcde');
+
 // Защищённый запрос: токен/CSRF подставляется автоматически
 const o = await request.send({ to: 'ajax/handler', data: { text: 'hi' } });
 
