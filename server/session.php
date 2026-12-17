@@ -224,11 +224,13 @@ class session
     {
         self::assertConfigured();
 
-        $define = [
-            'expire'  => self::$expire,
-            'refresh' => true,
-            ...$define
-        ];
+        $define = array_merge(
+            [
+                'expire'  => self::$expire,
+                'refresh' => true,
+            ],
+            $define
+        );
 
         $server  = self::$server;
         $expire  = (int) $define['expire'];
