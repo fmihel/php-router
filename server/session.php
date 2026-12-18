@@ -156,8 +156,8 @@ class session
             self::$tokenFirstAt   = (int) ($unpack['fat'] ?? $unpack['iat'] ?? time());
             self::$refreshedToken = false;
 
-            // Токен уже выпущен/принят — CSRF не ротируем, иначе при
-            // параллельных запросах cookie перезапишется и проверка сломается.
+            // Токен уже выпущен/принят — существующую CSRF-cookie не ротируем,
+            // но при первичном входе по хешу/токену она будет выпущена в issue().
             self::issue($token);
 
             // Скользящее продление: если остаток жизни ниже порога — перевыпуск
@@ -327,16 +327,21 @@ class session
     /**
      * Сохраняет выпущенный/принятый токен согласно выбранному режиму.
      *
-     * @param bool $rotateCsrf ротировать CSRF-cookie. Делается только при логине:
+     * @param bool $rotateCsrf принудительно ротировать CSRF-cookie (логин).
+     *                         Существующую cookie не перезаписываем без нужды:
      *                         регенерация на каждом запросе ломает параллельные
      *                         запросы (клиент держит старый токен в заголовке,
-     *                         пока cookie уже перезаписана).
+     *                         пока cookie уже перезаписана). Но если CSRF-cookie
+     *                         ещё нет (первичный вход по хешу/токену) — выпускаем,
+     *                         чтобы cookie-режим работал одинаково для всех
+     *                         способов авторизации.
      */
     private static function issue(string $token, bool $rotateCsrf = false): void
     {
         if (self::isCookieMode()) {
             self::setTokenCookie($token);
-            if ($rotateCsrf) {
+
+            if ($rotateCsrf || empty($_COOKIE[self::$csrfCookie])) {
                 self::rotateCsrfCookie();
             }
         }
