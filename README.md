@@ -1,4 +1,4 @@
-# php-router v5.2.x
+# php-router v5.8.1
 
 Простой клиент-серверный роутер для PHP + JavaScript.
 
