@@ -5,3 +5,11 @@
 /.github export-ignore
 /.gitignore export-ignore
 /.gitattributes export-ignore
+
+/phpunit.xml
+/.rooignore
+/.prettierignore
+/.prettierrc.json
+/examples.html
+/README.md
+/vitest.config.js
