@@ -16,7 +16,7 @@ define('config', [
 
     // CORS: '*' — разрешить любые origin, либо массив белого списка
     // 'cors' => '*',
-    'cors' => ['http://localhost', 'http://127.0.0.1', 'http://localhost:3003/'],
+    'cors' => ['http://localhost', 'http://127.0.0.1', 'http://localhost:3003/','http://localhost:3007/'],
 
     // Разрешать cookie/credentials в кросс-доменных запросах
     'corsCredentials' => true,

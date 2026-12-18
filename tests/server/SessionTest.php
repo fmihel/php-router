@@ -229,18 +229,45 @@ class SessionTest extends RouterTestCase
         $this->assertSame('abc.def.ghi', session::tokenFromRequest());
     }
 
-    public function testTokenFromRequestGetHash(): void
+    public function testTokenFromRequestIgnoresGetHash(): void
+    {
+        // Авторизация по хешу вынесена из транспорта: tokenFromRequest()
+        // больше НЕ резолвит GET-параметр, этим занимаются hashFromRequest()
+        // (транспорт) и authorizeByHash() (стратегия).
+        session::$enableGetAuthorize = true;
+        session::$getTokenHashVar    = 'tkn';
+        $_GET['tkn']                 = 'abcde';
+
+        $this->assertFalse((bool) session::tokenFromRequest());
+    }
+
+    public function testHashFromRequestReadsGetVar(): void
     {
         session::$enableGetAuthorize = true;
         session::$getTokenHashVar    = 'tkn';
-        // базовый session::hashToToken не реализован -> ожидаем MethodIsNotDefined
-        $_GET['tkn'] = 'abcde';
+        $_GET['tkn']                 = 'abcde';
 
-        $this->expectException(MethodIsNotDefined::class);
-        session::tokenFromRequest();
+        $this->assertSame('abcde', session::hashFromRequest());
     }
 
-    public function testTokenFromRequestGetHashResolvedBySubclass(): void
+    public function testHashFromRequestDisabledReturnsEmpty(): void
+    {
+        session::$enableGetAuthorize = false;
+        session::$getTokenHashVar    = 'tkn';
+        $_GET['tkn']                 = 'abcde';
+
+        $this->assertSame('', session::hashFromRequest());
+    }
+
+    public function testHashFromRequestMissingReturnsEmpty(): void
+    {
+        session::$enableGetAuthorize = true;
+        session::$getTokenHashVar    = 'tkn';
+
+        $this->assertSame('', session::hashFromRequest());
+    }
+
+    public function testAuthorizeByHashResolvedBySubclass(): void
     {
         session::$enableGetAuthorize = true;
         session::$getTokenHashVar    = 'tkn';
@@ -248,7 +275,25 @@ class SessionTest extends RouterTestCase
         $token       = $this->newToken();
         $_GET['tkn'] = TestSession::tokenToHash($token);
 
-        $this->assertSame($token, TestSession::tokenFromRequest());
+        TestSession::authorizeByHash(session::hashFromRequest());
+
+        $this->assertTrue(session::enable());
+        $this->assertSame($token, $this->sessionToken());
+    }
+
+    public function testAuthorizeByHashUnknownThrows(): void
+    {
+        // hashToToken() TestSession вернёт '' для неизвестного хеша
+        $this->expectException(AccessDenied::class);
+        TestSession::authorizeByHash('unknown-hash');
+    }
+
+    public function testAuthorizeByHashBaseHashToTokenThrowsAccessDenied(): void
+    {
+        // базовый session::hashToToken бросает MethodIsNotDefined —
+        // стратегия обязана превратить это в AccessDenied
+        $this->expectException(AccessDenied::class);
+        session::authorizeByHash('abcde');
     }
 
     public function testTokenFromRequestEmpty(): void

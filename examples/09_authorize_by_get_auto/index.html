@@ -58,7 +58,7 @@
 
         const session = new Session(request, {
             loginScript:'./examples/09_authorize_by_get_auto/login.php',
-            mode: 'local', // 'local' | 'cookie' — должно совпадать с config.php
+            mode: 'cookie', // 'local' | 'cookie' — должно совпадать с config.php
             storage: 'local', // 'local' | 'session'
             getTokenHashVar: 'tkn', // имя GET-параметра с хешем (session::$getTokenHashVar)
         });

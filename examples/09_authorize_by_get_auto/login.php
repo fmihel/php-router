@@ -12,6 +12,7 @@ use fmihel\router\response;
 // CORS: белый список или '*' задаётся в config.php
 response::$corsOrigins     = config['cors'] ?? '*';
 response::$corsCredentials = config['corsCredentials'] ?? false;
+console::log('in...');
 
 // Завершаем preflight-запрос (OPTIONS), если пришёл
 response::preflight();
@@ -27,8 +28,6 @@ try {
     $login = input::data('login', false);
     $pass  = input::data('password', false);
     $token = input::data('token', false);
-
-    console::log(input::data());
 
     if ($login && $pass) {
         session::authorizeByLogin($login, $pass);

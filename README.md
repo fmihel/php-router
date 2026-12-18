@@ -88,6 +88,28 @@ request
 
 > Режим задаётся **синхронно** на сервере (`session::$tokenMode`) и на клиенте (`new Session(..., { mode })`).
 
+**Стратегии авторизации (сервер)**
+
+Авторизация разделена на транспорт, стратегии и выпуск cookie:
+
+| Метод | Назначение | Ротация CSRF (cookie-режим) |
+|-------|-----------|-----------------------------|
+| `session::authorizeByLogin($login, $password)` | вход по логину/паролю | да |
+| `session::authorizeByHash($hash)` | вход по короткому хешу токена | да |
+| `session::authorizeByToken($token)` | приём уже выпущенного JWT (Bearer/cookie) | нет |
+| `session::authorizeFromRequest()` | оркестратор: выбирает стратегию по запросу | — |
+| `session::tokenFromRequest()` | транспорт: Bearer-заголовок или httpOnly-cookie | — |
+| `session::hashFromRequest()` | транспорт: короткий хеш из GET-параметра | — |
+
+`authorizeFromRequest()` сначала пробует предъявленный токен (`tokenFromRequest()` →
+`authorizeByToken()`), затем — короткий хеш из GET (`hashFromRequest()` → `authorizeByHash()`).
+Авторизация по GET-хешу активна только при `session::$enableGetAuthorize = true`;
+имя параметра задаётся `session::$getTokenHashVar` (по умолчанию `tkn`).
+
+CSRF-cookie ротируется только при **первичном** входе (логин или вход по хешу). При
+обычном приёме токена (Bearer/cookie) она не перезаписывается — иначе параллельные
+запросы ломали бы double-submit (клиент шлёт старый заголовок, пока cookie уже перезаписана).
+
 **Серверная часть**
 
 Наследуем [`session`](server/session.php) и реализуем `checkLogin` и `data`.
@@ -334,7 +356,7 @@ session.on('logout', () => console.log('logged out'));
 
 - При ответе `401` сессия автоматически сбрасывается (см. перехватчик в конструкторе [`Session`](client/Session.js:60)).
 - В cookie-режиме токен недоступен JS — он живёт в httpOnly-cookie; сервер ротирует CSRF-cookie
-  только при логине.
+  при первичном входе (логин или вход по хешу), а при обычном приёме токена не перезаписывает.
 - События `authorize` / `logout` позволяют реагировать на смену состояния.
 
 ### 3.3 Пример роутинга с авторизацией и шифрованием

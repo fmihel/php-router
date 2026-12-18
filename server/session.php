@@ -4,6 +4,7 @@ namespace fmihel\router;
 
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use fmihel\console;
 use fmihel\router\exceptions\AccessDenied;
 use fmihel\router\exceptions\MethodIsNotDefined;
 use fmihel\router\exceptions\NotConfigured;
@@ -115,7 +116,8 @@ class session
             self::$token     = self::createToken($tokenData, self::$tokenFirstAt);
             self::$tokenData = $tokenData;
 
-            // Ротация CSRF-токена только при логине (при продлении не трогаем)
+            // Первичный вход — ротируем CSRF-cookie (issue(), rotate=true).
+            // При обычном приёме токена и при продлении этого не делаем.
             self::issue(self::$token, true);
 
         } catch (\Exception $e) {
@@ -124,44 +126,26 @@ class session
         }
     }
 
+    /**
+     * Авторизация по предъявленному токену (Bearer-заголовок / httpOnly-cookie).
+     *
+     * Это НЕ первичный вход: токен уже кем-то выпущен, поэтому CSRF-cookie
+     * не ротируется (issue($token, false)) — иначе параллельные запросы клиента
+     * сломали бы double-submit (клиент шлёт старый заголовок, пока cookie уже
+     * перезаписана).
+     */
     public static function authorizeByToken(string $token)
     {
         self::assertConfigured();
         self::reset();
 
         try {
-            $decoded = JWT::decode($token, new Key(self::$key, 'HS256')); // проверяет exp/iat/nbf
-            $unpack  = json_decode(json_encode($decoded), true);          // превращаем в hash
+            $payload = self::acceptToken($token);
 
-            if (! is_array($unpack)) {
-                throw new \UnexpectedValueException('bad token payload');
-            }
-
-            // Токен должен быть выпущен этим сервером
-            if (($unpack['iss'] ?? null) !== self::$server) {
-                throw new \UnexpectedValueException('issuer mismatch');
-            }
-
-            // Наличие exp обязательно (по нему firebase/jwt проверяет срок жизни)
-            if (! isset($unpack['exp'])) {
-                throw new \UnexpectedValueException('exp is missing');
-            }
-
-            if (! isset($unpack['data']) || ! is_array($unpack['data'])) {
-                throw new \UnexpectedValueException('data is missing');
-            }
-
-            self::$token          = $token;
-            self::$tokenData      = $unpack['data'];
-            self::$tokenFirstAt   = (int) ($unpack['fat'] ?? $unpack['iat'] ?? time());
-            self::$refreshedToken = false;
-
-            // Токен уже выпущен/принят — существующую CSRF-cookie не ротируем,
-            // но при первичном входе по хешу/токену она будет выпущена в issue().
-            self::issue($token);
+            self::issue($token, false);
 
             // Скользящее продление: если остаток жизни ниже порога — перевыпуск
-            self::maybeRefresh($unpack);
+            self::maybeRefresh($payload);
 
         } catch (\Exception $e) {
             self::reset();
@@ -170,19 +154,108 @@ class session
     }
 
     /**
-     * Авторизация по токену из текущего запроса: ищет Bearer-заголовок,
-     * а в cookie-режиме — httpOnly-cookie. Для изменяющих методов проверяет CSRF.
+     * Авторизация по короткому хешу токена (первичный вход).
+     *
+     * Хеш преобразуется в полноценный токен через static::hashToToken()
+     * (имя GET-параметра — см. ::$getTokenHashVar, транспорт — hashFromRequest()).
+     * Как и authorizeByLogin(), это первичный вход: в cookie-режиме токен- и
+     * CSRF-cookie выпускаются заново (issue($token, true)).
+     *
+     * @param string $hash короткий хеш токена
+     * @throws AccessDenied если хеш не распознан или восстановленный токен невалиден
+     */
+    public static function authorizeByHash(string $hash)
+    {
+        self::assertConfigured();
+        self::reset();
+
+        try {
+            $token = static::hashToToken($hash);
+            if (empty($token)) {
+                throw new AccessDenied();
+            }
+
+            $payload = self::acceptToken($token);
+
+            // Первичный вход по хешу — ротируем CSRF-cookie, как при логине
+            self::issue($token, true);
+
+            // Скользящее продление: если остаток жизни ниже порога — перевыпуск
+            self::maybeRefresh($payload);
+
+        } catch (\Exception $e) {
+            self::reset();
+            throw new AccessDenied();
+        }
+    }
+
+    /**
+     * Ядро валидации предъявленного JWT: проверяет подпись/срок (firebase/jwt),
+     * issuer и обязательные claim'ы, затем заполняет состояние сессии.
+     * Общий хелпер для authorizeByToken() и authorizeByHash().
+     *
+     * @return array раскодированный payload токена
+     * @throws \Exception при любой ошибке валидации (вызывающая стратегия
+     *                    превращает её в AccessDenied)
+     */
+    private static function acceptToken(string $token): array
+    {
+        $decoded = JWT::decode($token, new Key(self::$key, 'HS256')); // проверяет exp/iat/nbf
+        $unpack  = json_decode(json_encode($decoded), true);          // превращаем в hash
+
+        if (! is_array($unpack)) {
+            throw new \UnexpectedValueException('bad token payload');
+        }
+
+        // Токен должен быть выпущен этим сервером
+        if (($unpack['iss'] ?? null) !== self::$server) {
+            throw new \UnexpectedValueException('issuer mismatch');
+        }
+
+        // Наличие exp обязательно (по нему firebase/jwt проверяет срок жизни)
+        if (! isset($unpack['exp'])) {
+            throw new \UnexpectedValueException('exp is missing');
+        }
+
+        if (! isset($unpack['data']) || ! is_array($unpack['data'])) {
+            throw new \UnexpectedValueException('data is missing');
+        }
+
+        self::$token          = $token;
+        self::$tokenData      = $unpack['data'];
+        self::$tokenFirstAt   = (int) ($unpack['fat'] ?? $unpack['iat'] ?? time());
+        self::$refreshedToken = false;
+
+        return $unpack;
+    }
+
+    /**
+     * Авторизация по данным текущего запроса (оркестратор стратегий).
+     *
+     * Порядок:
+     *  1. предъявленный токен — Bearer-заголовок (header-режим) или httpOnly-cookie
+     *     (cookie-режим), см. tokenFromRequest() → authorizeByToken();
+     *  2. короткий хеш из GET-параметра, см. hashFromRequest() → authorizeByHash()
+     *     (только если включён ::$enableGetAuthorize).
+     *
+     * Для изменяющих методов в cookie-режиме предварительно проверяется CSRF.
      */
     public static function authorizeFromRequest(): void
     {
         self::assertCsrf();
 
-        self::tokenFromRequest();
-        if (! self::$token) {
-            throw new AccessDenied();
+        if ($token = self::tokenFromRequest()) {
+            self::authorizeByToken($token);
+            return;
         }
 
-        self::authorizeByToken(self::$token);
+
+        if (($hash = self::hashFromRequest()) !== '') {
+            self::authorizeByHash($hash);
+            return;
+        }
+
+        throw new AccessDenied();
     }
 
     /** Сброс авторизации + удаление cookie (для серверного logout). */
@@ -327,21 +400,18 @@ class session
     /**
      * Сохраняет выпущенный/принятый токен согласно выбранному режиму.
      *
-     * @param bool $rotateCsrf принудительно ротировать CSRF-cookie (логин).
-     *                         Существующую cookie не перезаписываем без нужды:
-     *                         регенерация на каждом запросе ломает параллельные
-     *                         запросы (клиент держит старый токен в заголовке,
-     *                         пока cookie уже перезаписана). Но если CSRF-cookie
-     *                         ещё нет (первичный вход по хешу/токену) — выпускаем,
-     *                         чтобы cookie-режим работал одинаково для всех
-     *                         способов авторизации.
+     * @param bool $rotateCsrf ротировать CSRF-cookie. true — только для первичных
+     *                         стратегий входа (authorizeByLogin/authorizeByHash);
+     *                         при обычном приёме токена (authorizeByToken) ротация
+     *                         не делается, иначе параллельные запросы ломают
+     *                         double-submit (клиент шлёт старый заголовок, пока
+     *                         cookie уже перезаписана).
      */
     private static function issue(string $token, bool $rotateCsrf = false): void
     {
         if (self::isCookieMode()) {
             self::setTokenCookie($token);
-
-            if ($rotateCsrf || empty($_COOKIE[self::$csrfCookie])) {
+            if ($rotateCsrf) {
                 self::rotateCsrfCookie();
             }
         }
@@ -363,6 +433,16 @@ class session
         }
     }
 
+    /**
+     * Транспорт: извлекает предъявленный токен из текущего запроса.
+     *  1. Bearer-заголовок (header-режим);
+     *  2. httpOnly-cookie (cookie-режим).
+     *
+     * Авторизация по короткому хешу из GET здесь НЕ выполняется — см.
+     * hashFromRequest() (транспорт хеша) и authorizeByHash() (стратегия).
+     *
+     * @return string|false токен или false, если токен не предъявлен
+     */
     public static function tokenFromRequest(): ?string
     {
         if (self::$_loading_token) {
@@ -388,15 +468,21 @@ class session
             return self::$token;
         }
 
-        // 3. Авторизация по переменной из GET
-        if (self::$enableGetAuthorize && !empty(self::$getTokenHashVar) && isset($_GET[self::$getTokenHashVar])) {
+        return false;
+    }
 
-            $hash        = $_GET[self::$getTokenHashVar];
-            self::$token = static::hashToToken($hash);
-            return self::$token;
+    /**
+     * Транспорт: извлекает короткий хеш токена из GET-параметра текущего запроса.
+     * Возвращает '' если авторизация по GET отключена (::$enableGetAuthorize)
+     * или параметр отсутствует. Имя параметра задаётся ::$getTokenHashVar.
+     */
+    public static function hashFromRequest(): string
+    {
+        if (! self::$enableGetAuthorize || empty(self::$getTokenHashVar)) {
+            return '';
         }
 
-        return false;
+        return (string) ($_GET[self::$getTokenHashVar] ?? '');
     }
 
     private static function readHeader(string $name): string
@@ -509,7 +595,7 @@ class session
 
     /** метод должен преобразовать $token в его более короткий аналог
      * для использования в авторизации при помощи GET параметра
-     * см. tokenFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
+     * см. authorizeByHash(), hashFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
     */
     public static function tokenToHash(string $token): string
     {
@@ -518,7 +604,7 @@ class session
 
     /** метод должен преобразовать более короткий аналог токена в $token
      * для использования в авторизации при помощи GET параметра
-     * см. tokenFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
+     * см. authorizeByHash(), hashFromRequest(), ::enableGetAuthorize, ::getTokenHashVar
     */
     public static function hashToToken(string $hash): string
     {
