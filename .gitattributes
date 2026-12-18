@@ -1,0 +1,7 @@
+/tests export-ignore
+/examples export-ignore
+
+# Исключаем конфиги линтеров, тестов и CI/CD
+/.github export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
